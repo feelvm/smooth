@@ -3,8 +3,8 @@ use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Count, Island, Seat};
-use smooth_core::date::{Date, DAY};
-use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
+use smooth_core::date::{minutes, running, Date, DAY};
+use smooth_core::i18n::{capital, long_date, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
@@ -33,6 +33,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
+            Island::Uptime => (300.0, PAD * 2.0 + 30.0 + 58.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -133,6 +134,12 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
+        Island::Uptime => {
+            title(ui, &mut a, tr("Uptime"), "");
+            ui.text(&span(running(st.uptime)), a.cut_top(36.0), 28.0, 600, c.text);
+            let when = format!("{}, {}", long_date(Date::of(st.booted)), st.clock(minutes(st.booted)));
+            ui.text(&tr("Started: {}").replace("{}", &when), a.cut_top(20.0), 12.5, 400, c.dim);
+        }
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
             a.cut_top(4.0);
@@ -408,7 +415,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let name = match st.screen_day {
         0 => tr("Today").to_string(),
         -1 => tr("Yesterday").to_string(),
-        _ => smooth_core::i18n::long_date(day),
+        _ => long_date(day),
     };
     ui.text(tr("Screen time"), h, 15.0, 600, c.text);
     let mut t = a.cut_top(60.0);

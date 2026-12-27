@@ -63,6 +63,10 @@ pub fn to_local(utc: i64) -> i64 {
 pub fn local_now() -> i64 {
     to_local(now())
 }
+/// Seconds since Windows started, sleep included, as the Task Manager counts them.
+pub fn uptime() -> i64 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() as i64 / 1000 }
+}
 
 pub fn reg_u32(root: HKEY, path: &str, name: &str) -> Option<u32> {
     let (mut v, mut n) = (0u32, 4u32);

@@ -550,7 +550,7 @@ impl App {
     fn tick(&mut self, t: Tick) {
         match t {
             Tick::Minute => {
-                self.st.now = util::local_now();
+                self.st.look_at_the_clock();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
@@ -1756,7 +1756,7 @@ impl App {
             What::Clips => self.open_clips(),
             What::Home => {
                 self.st.day = self.st.today();
-                self.st.now = util::local_now();
+                self.st.look_at_the_clock();
             }
             What::Quick(q) => {
                 let _ = self.to.power.send(power::Pick::Refresh);
