@@ -43,6 +43,9 @@ struct SystemProcessInfo {
     PrivatePageCount: usize,
     Reserved7: [i64; 6],
 }
+// Windows documents only parts of it, so nobody else would notice a slip in it.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<SystemProcessInfo>() == 256);
 impl Default for SystemProcessInfo {
     fn default() -> Self {
         // This C record contains only integers and nullable pointers.
