@@ -34,6 +34,8 @@ fn launcher(exe: &str) -> bool {
             | "runtimebroker.exe"
             | "dllhost.exe"
             | "taskhostw.exe"
+            // What is started from our bar.
+            | "smooth.exe"
     )
 }
 
@@ -126,6 +128,13 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0], Process { exe: "game.exe".into(), cpu: 0.75, memory: 50 });
         assert_eq!(out[1].exe, "steam.exe");
+    }
+
+    #[test]
+    fn what_the_bar_starts_does_not_belong_to_the_bar() {
+        let samples = [sample(10, 0, r"C:\Users\Ola\AppData\Local\Programs\Smooth\smooth.exe", 0.0, 10), sample(20, 10, "tray.exe", 0.5, 20)];
+        let out = top(&samples, 6, true);
+        assert_eq!(out.iter().map(|p| (p.exe.as_str(), p.memory)).collect::<Vec<_>>(), [("tray.exe", 20), (samples[0].process.exe.as_str(), 10)]);
     }
 
     #[test]
