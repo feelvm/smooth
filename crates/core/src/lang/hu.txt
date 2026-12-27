@@ -1,6 +1,7 @@
 @name = Magyar
 @plural = one
 @decimal = ,
+@half_days = de. {}|du. {}
 @long_date = {month} {day}., {weekday}
 @month_year = {year}. {month}
 @months = január|február|március|április|május|június|július|augusztus|szeptember|október|november|december

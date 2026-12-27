@@ -1,6 +1,7 @@
 @name = 日本語
 @plural = one
 @decimal = .
+@half_days = 午前{}|午後{}
 @long_date = {month}{day}日 {weekday}
 @month_year = {year}年{month}
 @months = 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月

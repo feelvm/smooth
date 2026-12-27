@@ -1,6 +1,7 @@
 @name = Español
 @plural = one-other
 @decimal = ,
+@half_days = {} a. m.|{} p. m.
 @long_date = {weekday}, {day} de {month}
 @month_year = {month} de {year}
 @months = enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre

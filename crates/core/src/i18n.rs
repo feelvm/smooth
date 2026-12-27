@@ -121,6 +121,8 @@ struct Head {
     decimal_comma: bool,
     /// `{}%`, unless the sign stands elsewhere.
     percent: &'static str,
+    /// A time before noon and one after it, on a clock with 12 hours.
+    half_days: Vec<&'static str>,
     /// How a date is written, with `{weekday}`, `{day}` and `{month}`.
     long_date: &'static str,
     /// The same with `{month}` and `{year}`.
@@ -156,6 +158,7 @@ impl Head {
             rule: Rule::OneOther,
             decimal_comma: false,
             percent: "{}%",
+            half_days: vec!["{} AM", "{} PM"],
             long_date: "{weekday}, {month} {day}",
             month_year: "{month} {year}",
             months: vec![],
@@ -181,6 +184,7 @@ impl Head {
                 }
                 "decimal" => c.decimal_comma = value == ",",
                 "percent" => c.percent = value,
+                "half_days" => c.half_days = list(value),
                 "long_date" => c.long_date = value,
                 "month_year" => c.month_year = value,
                 "months" => c.months = list(value),
@@ -319,6 +323,11 @@ pub fn percent(n: impl std::fmt::Display) -> String {
     current().head().percent.replace("{}", &n.to_string())
 }
 
+/// `{} PM`, or `下午{}` in Chinese.
+pub(crate) fn half_day(after_noon: bool) -> &'static str {
+    current().head().half_days[after_noon as usize]
+}
+
 /// A name from the list of the language, or from English where it has none.
 fn name(of: fn(&Head) -> &Vec<&'static str>, i: usize) -> &'static str {
     of(current().head()).get(i).or_else(|| of(LOCALES[SOURCE].head()).get(i)).copied().unwrap_or_default()
@@ -455,6 +464,13 @@ mod tests {
             set_language(code);
             assert_eq!([long_date(d), month_year(d), plural(5, "window", "windows")], [day, month, windows].map(String::from), "{code}");
         }
+        let noon = |code: &str| {
+            set_language(code);
+            [0, 13 * 60 + 5].map(|m| crate::date::clock(m, false))
+        };
+        assert_eq!(noon("en"), ["12:00 AM", "1:05 PM"]);
+        assert_eq!(noon("zh-tw"), ["上午12:00", "下午1:05"]);
+        assert_eq!(noon("es"), ["12:00 a. m.", "1:05 p. m."]);
         set_language("tr");
         assert_eq!((percent(50), exact(90)), ("%50".into(), "1dk 30sn".into()));
         set_language("fr");
@@ -477,6 +493,7 @@ mod tests {
                 assert!(v.iter().all(|x| !x.is_empty()), "{}: {what} has an empty one", l.code);
             }
             assert_eq!(c.percent.matches("{}").count(), 1, "{}: percent", l.code);
+            assert!(c.half_days.len() == 2 && c.half_days.iter().all(|t| t.matches("{}").count() == 1), "{}: half_days", l.code);
             assert!(["{weekday}", "{day}", "{month}"].iter().all(|p| c.long_date.contains(p)), "{}: long_date", l.code);
             assert!(["{month}", "{year}"].iter().all(|p| c.month_year.contains(p)), "{}: month_year", l.code);
             let w = &c.words;

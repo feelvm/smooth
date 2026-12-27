@@ -89,7 +89,7 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     if h24 {
         format!("{h}:{m:02}")
     } else {
-        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+        crate::i18n::half_day(h >= 12).replace("{}", &format!("{}:{m:02}", if h % 12 == 0 { 12 } else { h % 12 }))
     }
 }
 
@@ -143,8 +143,6 @@ mod tests {
     #[test]
     fn formats() {
         assert_eq!(stamp(Date::new(2026, 12, 25).at(14 * 60 + 3) + 7), "2026-12-25 140307");
-        assert_eq!(clock(0, false), "12:00 AM");
-        assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
