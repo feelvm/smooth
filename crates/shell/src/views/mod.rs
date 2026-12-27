@@ -98,6 +98,8 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        // It shows the parts of the status island as they are now.
+        What::Settings(Page::Bar) => VIEW | EDIT | ICONS | UPDATE | CLOCK | NET | SOUND | POWER | WEATHER,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }

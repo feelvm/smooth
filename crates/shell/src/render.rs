@@ -6,7 +6,7 @@ use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Island, Part};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -137,6 +137,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 _ => What::Clips,
             }
+        }
+        "arranging" => {
+            st.cfg.bar.arrange(&[Part::Clock, Part::Date, Part::Network, Part::Weather, Part::Volume, Part::Battery]);
+            st.arranging = Some((Part::Weather, 250.0));
+            What::Settings(Page::Bar)
         }
         "about" => {
             st.update = new_version(true);

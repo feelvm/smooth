@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
+use smooth_core::config::{Ai, Count, Detail, DiskShows, Island, Part};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
@@ -28,11 +28,12 @@ struct Flow<'u, 'a, 'p> {
     sh: &'u Shared,
     c: Palette,
     x: f32,
+    y: f32,
     h: f32,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
-        let r = rect(self.x, 0.0, w, self.h);
+        let r = rect(self.x, self.y, w, self.h);
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
@@ -56,7 +57,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = if i == Island::Pill { pill_height(st) } else { H };
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, y: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
@@ -82,7 +83,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, y: 0.0, h }, st, ctx, i);
 }
 
 /// What an island says, in words.
@@ -235,6 +236,64 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
+/// What a click on a part of the status island opens.
+#[derive(Clone, Copy, PartialEq)]
+enum Opens {
+    Weather,
+    Quick,
+    Home,
+}
+fn opens(p: Part) -> Opens {
+    match p {
+        Part::Weather => Opens::Weather,
+        Part::Network | Part::Volume | Part::Battery => Opens::Quick,
+        Part::Date | Part::Clock => Opens::Home,
+    }
+}
+/// The parts of the status island there is something to show for, from left to right.
+pub fn parts(st: &State) -> Vec<Part> {
+    let there = |p: &Part| match p {
+        Part::Weather => st.weather.is_some(),
+        Part::Battery => st.battery.is_some(),
+        _ => true,
+    };
+    st.cfg.bar.status.iter().copied().filter(there).collect()
+}
+fn part(f: &mut Flow, st: &State, p: Part) {
+    let c = f.c;
+    match p {
+        Part::Weather => {
+            let Some(w) = &st.weather else { return };
+            f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+            f.gap(5.0);
+            f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+        }
+        Part::Network => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
+        Part::Volume => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+        Part::Battery => {
+            let Some(b) = &st.battery else { return };
+            f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+            f.gap(3.0);
+            f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
+        }
+        Part::Date => {
+            let day = Date::of(st.now);
+            f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+        }
+        Part::Clock => f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text),
+    }
+}
+pub fn part_width(st: &State, sh: &Shared, p: Part) -> f32 {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, y: 0.0, h: H };
+    part(&mut f, st, p);
+    f.x
+}
+/// The same part somewhere else than on the bar.
+pub fn draw_part(ui: &mut Ui, p: Part, r: Rect) {
+    let (st, c, sh) = (ui.st, ui.c, ui.p.shared());
+    part(&mut Flow { ui: Some(ui), sh, c, x: r.x, y: r.y, h: r.h }, st, p);
+}
+
 fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
     st.cfg.bar.tray_pins.iter().filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key))
 }
@@ -283,39 +342,37 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+            let parts = parts(st);
+            let mut mics = true;
+            // Neighbours that open the same thing are one button.
+            for run in parts.chunk_by(|a, b| opens(*a) == opens(*b)) {
+                let (label, now, act) = match opens(run[0]) {
+                    Opens::Weather => (tr("Weather"), st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)), Act::Toggle(What::Weather)),
+                    Opens::Quick => {
+                        let net = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
+                        (tr("Quick settings"), format!("{net}, {}", percent(st.sound.volume)), Act::Toggle(What::Quick(Quick::Main)))
+                    }
+                    Opens::Home => (tr("Home"), smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now)), Act::Toggle(What::Home)),
+                };
+                // What listens or watches is told once, by the first of these buttons.
+                let in_use = opens(run[0]) == Opens::Quick && std::mem::take(&mut mics);
+                chunk(f, label, now, act, &mut |f| {
+                    if in_use && !st.in_use.microphone.is_empty() {
+                        f.icon(g::MIC, 13.0, c.warn);
+                        f.gap(7.0);
+                    }
+                    if in_use && !st.in_use.camera.is_empty() {
+                        f.icon(g::CAMERA, 13.0, c.good);
+                        f.gap(7.0);
+                    }
+                    for (i, p) in run.iter().enumerate() {
+                        if i > 0 {
+                            f.gap(if opens(*p) == Opens::Home { 7.0 } else { 8.0 });
+                        }
+                        part(f, st, *p);
+                    }
                 });
             }
-            let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
-                    f.gap(7.0);
-                }
-                if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 13.0, c.good);
-                    f.gap(7.0);
-                }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-                if let Some(b) = &st.battery {
-                    f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
-                    f.gap(3.0);
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
-                }
-            });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
-            });
             f.gap(6.0);
             return;
         }

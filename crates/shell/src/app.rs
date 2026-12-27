@@ -1276,6 +1276,7 @@ impl App {
     pub fn start_over(&mut self) {
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
+        self.st.arranging = None;
         self.gfx.recover();
         if self.build().is_ok() {
             if self.failed >= GIVE_BACK {
@@ -2282,6 +2283,71 @@ mod tests {
         // Disabling the setting exits game mode immediately even while native Start is open.
         assert!(!step_aside_game(false, true, true, true, false));
         assert!(!step_aside_game(false, true, true, false, true));
+    }
+    /// Drags with a pretended pointer; the one of the user stays where it is.
+    #[test]
+    #[ignore = "shows the settings for a moment; run alone with an isolated SMOOTH_HOME"]
+    fn parts_of_the_status_island_are_dragged_in_the_settings() -> Result<()> {
+        use crate::views::bar::parts;
+        use crate::win::Button;
+        use smooth_core::config::Part;
+        assert!(std::env::var_os("SMOOTH_HOME").is_some(), "use an isolated config directory");
+        unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+        let _queue =
+            unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+        let mut app = App::new(Run { trial: true, hands_off: true, screens: 0 })?;
+        app.open(What::Settings(Page::Bar), None, None);
+        app.settle();
+        // In the middle of a part, in pixels of the desktop.
+        let at = |app: &App, p: Part| {
+            let (n, slot) = app.front().unwrap();
+            let s = &app.screens[n];
+            let page = &s.surface(slot).unwrap().page;
+            let place = page.order().into_iter().find(|o| matches!(page.spot(*o).unwrap().act, Act::Arrange(k) if k == p)).unwrap();
+            let r = s.spot(slot, place).unwrap().1;
+            (s.input, s.m.x + (r.cx() * s.scale) as i32, s.m.y + (r.cy() * s.scale) as i32)
+        };
+        // What the bar offers from left to right.
+        let bar = |app: &App| {
+            let s = app.screens[app.front().unwrap().0].surface(Slot::Bar(Island::Status)).unwrap();
+            let mut all: Vec<_> = s.page.out.spots.iter().map(|s| (s.r.x, s.label.clone())).collect();
+            all.sort_by(|a, b| a.0.total_cmp(&b.0));
+            all.into_iter().map(|a| a.1).collect::<Vec<_>>()
+        };
+        let (h, x, y) = at(&app, Part::Network);
+        app.input(Ev::Wheel(h, -240, x, y));
+        app.settle();
+        assert_eq!(parts(&app.st).last(), Some(&Part::Clock));
+        assert_eq!(bar(&app).last().map(String::as_str), Some(tr("Home")));
+
+        let first = parts(&app.st)[0];
+        let ((h, x, y), (_, to, _)) = (at(&app, Part::Clock), at(&app, first));
+        app.input(Ev::Press(h, Button::Left, x, y));
+        // Two moves for one picture must not take it back again.
+        for x in [x - 20, to - 5, to - 6] {
+            app.input(Ev::Move(h, x, y));
+        }
+        app.settle();
+        assert_eq!(parts(&app.st)[0], Part::Clock);
+        assert_eq!(bar(&app)[0], tr("Home"), "the bar follows while the button is held");
+        assert!(app.st.arranging.is_some());
+        app.input(Ev::Release(h, Button::Left, to - 6, y));
+        app.settle();
+        assert!(app.st.arranging.is_none());
+
+        // The same with the keyboard, and the focus goes along.
+        let (n, slot) = app.front().unwrap();
+        let page = &app.screens[n].surface(slot).unwrap().page;
+        let place = page.order().into_iter().find(|o| matches!(page.spot(*o).unwrap().act, Act::Arrange(Part::Clock))).unwrap();
+        app.show_focus(Some((h, slot, place)));
+        for i in 1..=2 {
+            app.input(Ev::Key(windows::Win32::UI::Input::KeyboardAndMouse::VK_RIGHT.0));
+            app.settle();
+            assert_eq!(parts(&app.st)[i], Part::Clock);
+        }
+        app.save();
+        assert_eq!(Config::load(&file("config.toml")).bar.status, app.st.cfg.bar.status);
+        Ok(())
     }
     #[test]
     fn stale_levels_after_pause_are_ignored() {

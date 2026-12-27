@@ -129,6 +129,11 @@ impl Island {
     }
 }
 
+choice!(
+    /// The parts of the island with the clock, in the order they have until somebody arranges them.
+    Part { Weather, Network, Volume, Battery, Date, Clock }
+);
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -185,6 +190,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// The parts of the status island from left to right; always all of them.
+    pub status: Vec<Part>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -217,6 +224,19 @@ impl Bar {
             if !self.order.contains(&Island::Tray) {
                 let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
                 self.order.insert(at, Island::Tray);
+            }
+        }
+    }
+}
+
+impl Bar {
+    /// Put the parts that can be seen in this order. Those that cannot, such as the battery of a computer
+    /// without one, keep their places.
+    pub fn arrange(&mut self, shown: &[Part]) {
+        let mut next = shown.iter();
+        for p in self.status.iter_mut().filter(|p| shown.contains(p)) {
+            if let Some(n) = next.next() {
+                *p = *n;
             }
         }
     }
@@ -341,6 +361,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            status: Part::ALL.to_vec(),
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -455,6 +476,20 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        let mut seen = vec![];
+        self.bar.status.retain(|p| {
+            !seen.contains(p) && {
+                seen.push(*p);
+                true
+            }
+        });
+        // What is missing goes behind the part it usually follows.
+        for (i, p) in Part::ALL.iter().enumerate() {
+            if !self.bar.status.contains(p) {
+                let at = i.checked_sub(1).and_then(|i| self.bar.status.iter().position(|x| *x == Part::ALL[i])).map_or(0, |i| i + 1);
+                self.bar.status.insert(at, *p);
+            }
+        }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -519,6 +554,21 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn the_parts_of_the_status_island_can_be_arranged() {
+        use Part::*;
+        assert_eq!(Config::parse("[bar]\nmagnify = false").bar.status, Part::ALL);
+        // Missing ones come back, doubled ones go.
+        let mut c = Config::parse("[bar]\nstatus = [\"clock\", \"date\", \"clock\", \"network\"]");
+        assert_eq!(c.bar.status, [Weather, Clock, Date, Network, Volume, Battery]);
+        c.bar.status = Part::ALL.to_vec();
+        // Without weather and battery: they stay where they were, also when the same order is asked for twice.
+        for _ in 0..2 {
+            c.bar.arrange(&[Clock, Network, Volume, Date]);
+            assert_eq!(c.bar.status, [Weather, Clock, Network, Battery, Volume, Date]);
+        }
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn languages_round_trip() {
