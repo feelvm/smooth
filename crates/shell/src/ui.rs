@@ -96,6 +96,8 @@ pub enum Role {
     Toggle(bool),
     Radio(bool),
     Slider,
+    /// Work that goes on by itself.
+    Progress,
     Field,
 }
 
