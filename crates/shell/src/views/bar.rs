@@ -6,7 +6,7 @@ use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
-use smooth_core::date::{countdown, minutes, Date};
+use smooth_core::date::{countdown, minutes, running, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
@@ -78,7 +78,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
-            Island::ShowDesktop => Some(s.label.clone()),
+            Island::ShowDesktop | Island::Uptime => Some(s.label.clone()),
             _ => None,
         };
     }
@@ -102,6 +102,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Uptime => span(running(st.uptime)),
         _ => String::new(),
     }
 }
@@ -138,6 +139,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
+        Island::Uptime => w("Uptime"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
@@ -427,6 +429,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             f.gap(5.0);
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+        }
+        Island::Uptime => {
+            f.icon(g::POWER, 14.0, c.dim);
+            f.gap(7.0);
+            f.text(&span(running(st.uptime)), 13.0, 600, c.text);
         }
         Island::Wallpaper => {
             f.x = 5.0;

@@ -118,6 +118,11 @@ pub fn span(secs: i64) -> String {
     }
 }
 
+/// How long something has been running, in whole minutes: it is looked at once a minute, so seconds would stand still.
+pub fn running(secs: i64) -> i64 {
+    secs.max(0) / 60 * 60
+}
+
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
@@ -129,6 +134,12 @@ pub fn exact(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_runs_is_told_in_whole_minutes() {
+        let f = |s| span(running(s));
+        assert_eq!([f(-5), f(0), f(59), f(60), f(119)], ["0m", "0m", "0m", "1m", "1m"].map(String::from));
+        assert_eq!([f(86_399), f(86_400), f(3 * 86_400 + 7 * 3600 + 3599)], ["23h 59m", "1d 0h", "3d 7h"].map(String::from));
+    }
     #[test]
     fn round_trips_and_weekdays() {
         for z in -200_000..200_000 {

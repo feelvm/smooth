@@ -353,6 +353,9 @@ pub struct State {
     pub accent: Color,
     /// Local time in seconds.
     pub now: i64,
+    /// Seconds since Windows started, and when that was in local time. As old as `now`.
+    pub uptime: i64,
+    pub booted: i64,
     pub user: String,
 
     pub apps: Vec<os::apps::App>,
@@ -436,16 +439,27 @@ pub struct State {
     pub autostart: bool,
 }
 
+/// The time, how long Windows has been running, and since when.
+fn clock() -> (i64, i64, i64) {
+    let (now, up) = (os::util::now(), os::util::uptime());
+    (os::util::to_local(now), up, os::util::to_local(now - up))
+}
+
 impl State {
+    pub fn look_at_the_clock(&mut self) {
+        (self.now, self.uptime, self.booted) = clock();
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
-        let now = os::util::local_now();
+        let (now, uptime, booted) = clock();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             look,
             accent,
             now,
+            uptime,
+            booted,
             user: String::new(),
             apps: vec![],
             wins: vec![],

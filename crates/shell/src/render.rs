@@ -215,6 +215,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
+            Some(("island", i)) => What::Island(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
                     st.track = None;
@@ -496,6 +497,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
+    st.booted = day.add(-3).at(9 * 60 + 14);
+    st.uptime = st.now - st.booted;
     st.user = "Ada Nowak".into();
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
