@@ -71,7 +71,7 @@ pub enum Tick {
     Github,
     Limits,
     Agents,
-    /// Which keyboard language the window in front is using.
+    /// The keyboard language was changed a moment ago.
     Layout,
     /// Is there a new version?
     Update,
@@ -513,13 +513,6 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
-        // The keyboard language belongs to the window in front and can change under our feet.
-        let language = bar && self.st.cfg.bar.language && self.st.layouts.len() > 1;
-        if language && !self.waiting(Tick::Layout) {
-            self.after(Tick::Layout, 0);
-        } else if !language {
-            self.cancel(Tick::Layout);
-        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -619,6 +612,8 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                // In case Windows did not say that it has changed.
+                self.sync_layout();
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
@@ -699,12 +694,7 @@ impl App {
                 (self.agents_at, self.st.agents) = (None, None);
                 self.dirty |= topic::APPS | topic::PILL;
             }
-            Tick::Layout => {
-                self.sync_layout();
-                if self.st.cfg.bar.language && self.st.layouts.len() > 1 {
-                    self.after(Tick::Layout, 400);
-                }
-            }
+            Tick::Layout => self.sync_layout(),
             Tick::Update => {
                 if self.st.cfg.general.updates {
                     if !self.st.update.busy() {
@@ -843,6 +833,12 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const LANGUAGE: u32 = 8;
+        if code == LANGUAGE {
+            self.sync_layout();
+            // The window in front may not have followed yet.
+            return self.later(Tick::Layout, 120);
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }

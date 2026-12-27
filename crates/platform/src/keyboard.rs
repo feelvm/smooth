@@ -36,6 +36,15 @@ impl Layout {
             format!("{}  {}", self.code, self.name)
         }
     }
+    /// What the bar shows: `ENG`, and `ENG GB` next to an `ENG US`.
+    pub fn short(&self, all: &[Layout]) -> String {
+        let same = |l: &Layout| l.code == self.code && l.region != self.region;
+        if !self.region.is_empty() && all.iter().any(same) {
+            format!("{} {}", self.code, self.region)
+        } else {
+            self.code.clone()
+        }
+    }
     /// Everything about it, in one line.
     pub fn full(&self) -> String {
         if self.name.is_empty() || self.name == self.region || self.language.contains(&self.name) {
@@ -225,6 +234,19 @@ mod tests {
         let pl = Layout { hkl: 0xf007_0415, code: "POL".into(), region: "PL".into(), name: "Polish (Programmers)".into(), language: "Polish (Poland)".into() };
         assert_eq!((us.label(), us.full()), ("ENG  US".into(), "English (United States)".into()));
         assert_eq!((pl.label(), pl.full()), ("POL  Polish (Programmers)".into(), "Polish (Poland) · Polish (Programmers)".into()));
+    }
+    #[test]
+    fn languages_with_the_same_code_can_be_told_apart() {
+        let l = |hkl, code: &str, region: &str, name: &str| Layout { hkl, code: code.into(), region: region.into(), name: name.into(), language: name.into() };
+        let all = [
+            l(0x0804_0804, "ZHO", "CN", "Pinyin"),
+            l(0x0404_0404, "ZHO", "TW", "Bopomofo"),
+            l(0x0409_0409, "ENG", "US", "US"),
+            l(0xf001_0409, "ENG", "US", "Dvorak"),
+            l(0x0415_0415, "POL", "PL", "Polish"),
+        ];
+        // Two layouts of one language have the same letters in Windows too.
+        assert_eq!(all.iter().map(|l| l.short(&all)).collect::<Vec<_>>(), ["ZHO CN", "ZHO TW", "ENG", "ENG", "POL"]);
     }
     #[test]
     fn installed_layouts_have_names() {

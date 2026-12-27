@@ -291,7 +291,10 @@ fn part(f: &mut Flow, st: &State, p: Part) {
             let Some(l) = layout(st) else { return };
             f.icon(g::KEYBOARD, 14.0, c.dim);
             f.gap(5.0);
-            f.sized(&l.code, "ENG", 12.5, 600, c.text);
+            // As wide as the widest, so that nothing moves with the language.
+            let width = |s: &String| f.sh.measure(s, 12.5, 600, None).0;
+            let widest = st.layouts.iter().map(|l| l.short(&st.layouts)).max_by(|a, b| width(a).total_cmp(&width(b)));
+            f.sized(&l.short(&st.layouts), &widest.unwrap_or_default(), 12.5, 600, c.text);
         }
         Part::Network => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
         Part::Volume => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
@@ -370,6 +373,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         let s = ui.spot(n.r, &n.label, 10.0, n.act);
                         s.detail = n.detail;
                         s.tip = n.tip;
+                        s.alt = Act::Open(What::Menu(Menu::Bar));
                     }
                 }
             };
