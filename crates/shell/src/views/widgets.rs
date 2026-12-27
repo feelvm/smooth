@@ -142,22 +142,32 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }
         Island::Apps => {
-            let tasks = st.tasks_on(ui.ctx.monitor);
-            let rest = &tasks[ui.ctx.apps.min(tasks.len())..];
-            for (n, t) in rest.iter().enumerate() {
-                let r = rect(12.0 + (n % 5) as f32 * 84.0, 12.0 + (n / 5) as f32 * 86.0, 84.0, 86.0).inset(2.0, 2.0);
-                let name = st.app_name(&t.id);
-                let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
-                s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-                ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
-                ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
-                if !t.windows.is_empty() {
-                    let col = if st.alert(t) { c.warn } else { c.accent };
-                    ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
-                }
-            }
+            let n = st.tasks_on(ui.ctx.monitor).len().saturating_sub(ui.ctx.apps);
+            ui.out.body = Some((ui.p.area().inset(12.0, 12.0), n.div_ceil(5) as f32 * 86.0));
         }
         _ => {}
+    }
+}
+
+/// The apps there was no room for on the bar.
+fn more_apps(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let tasks = st.tasks_on(ui.ctx.monitor);
+    let mut a = ui.p.area();
+    for row in tasks[ui.ctx.apps.min(tasks.len())..].chunks(5) {
+        let mut line = a.cut_top(86.0);
+        for t in row {
+            let r = line.cut_left(84.0).inset(2.0, 2.0);
+            let name = st.app_name(&t.id);
+            let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
+            s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
+            ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
+            ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
+            if !t.windows.is_empty() {
+                let col = if st.alert(t) { c.warn } else { c.accent };
+                ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
+            }
+        }
     }
 }
 
@@ -525,6 +535,9 @@ pub fn body(ui: &mut Ui, w: &What) {
             plan(ui, rect(r.x, r.y, r.w, r.h - 10.0), p);
         }
         return;
+    }
+    if *w == What::Widget(Island::Apps) {
+        return more_apps(ui);
     }
     if *w != What::Widget(Island::Wallpaper) {
         return;

@@ -1436,6 +1436,13 @@ impl App {
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
             self.close(!self.soft);
         }
+        // Nor is there anything left when all apps have room on the bar again.
+        if self.panel() == Some(&What::Widget(Island::Apps)) {
+            let sh = &self.gfx.shared;
+            if self.screens.iter().any(|s| s.m.id == self.st.monitor && !crate::layout::more_apps(&self.st, sh, s.ctx)) {
+                self.close(!self.soft);
+            }
+        }
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
                 self.pass_to(h);
