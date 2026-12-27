@@ -2,7 +2,7 @@
 use crate::image::{self, Pixels};
 use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, text};
 use crate::Post;
-use smooth_core::layout::land;
+use smooth_core::layout::{land, lowest_menu, Layer};
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -218,19 +218,32 @@ fn menu_window(h: HWND, class: &str) -> bool {
 /// The lowest visible menu, including custom tool windows, submenus and XAML flyouts. Placing an overlay
 /// behind it keeps every menu above both the drawing window and the window that takes clicks.
 pub fn menu() -> Option<isize> {
-    unsafe extern "system" fn find(h: HWND, l: LPARAM) -> BOOL {
+    unsafe extern "system" fn list(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
-            if IsWindowVisible(h).as_bool() && menu_window(h, &class(h)) && !cloaked(h) {
-                *(l.0 as *mut Option<isize>) = Some(id(h));
+            if IsWindowVisible(h).as_bool() {
+                (*(l.0 as *mut Vec<HWND>)).push(h);
             }
         }
         true.into()
     }
-    let mut last = None;
-    unsafe {
-        let _ = EnumWindows(Some(find), LPARAM(&mut last as *mut _ as isize));
-    }
-    last
+    let mut all: Vec<HWND> = vec![];
+    let front = unsafe {
+        let _ = EnumWindows(Some(list), LPARAM(&mut all as *mut _ as isize));
+        GetForegroundWindow()
+    };
+    let program = pid(front);
+    let layer = |h: HWND| {
+        let class = class(h);
+        if !menu_window(h, &class) || cloaked(h) {
+            Layer::Other
+        } else if menu_class(&class) {
+            Layer::Menu
+        } else {
+            let ex = WINDOW_EX_STYLE(unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32);
+            Layer::Popup { topmost: ex.contains(WS_EX_TOPMOST), of_front: program != 0 && pid(h) == program }
+        }
+    };
+    lowest_menu(all.iter().map(|h| (layer(*h), *h == front))).map(|i| id(all[i]))
 }
 /// The window itself, or the main one if it is a dialog of it.
 pub fn root_owner(h: isize) -> isize {

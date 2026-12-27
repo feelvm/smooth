@@ -119,6 +119,35 @@ pub fn input_bounds(boxes: &[(i32, i32, i32, i32, i32)], w: i32, h: i32) -> (i32
     }
 }
 
+/// A window of another program, as far as it matters for what the bar has to stay below.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Layer {
+    /// Anything that is no menu.
+    Other,
+    /// A menu for certain.
+    Menu,
+    /// Looks like the menu of a program that draws its own.
+    Popup { topmost: bool, of_front: bool },
+}
+/// The lowest open menu. `windows` go from the top to the bottom, each with whether it has the keyboard.
+/// A popup that is not topmost takes that from the bar as well, so it has to be one that was opened just now: it belongs
+/// to the program in front and is above its window. A widget that lies on the desktop all day does not count.
+pub fn lowest_menu(windows: impl IntoIterator<Item = (Layer, bool)>) -> Option<usize> {
+    let (mut lowest, mut passed) = (None, false);
+    for (i, (layer, front)) in windows.into_iter().enumerate() {
+        let menu = match layer {
+            Layer::Other => false,
+            Layer::Menu => true,
+            Layer::Popup { topmost, of_front } => topmost || of_front && !passed,
+        };
+        if menu {
+            lowest = Some(i);
+        }
+        passed |= front;
+    }
+    lowest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +221,19 @@ mod tests {
         let mut v = vec![1, 2, 3, 4];
         move_item(&mut v, 0, 2);
         assert_eq!(v, [2, 3, 1, 4]);
+    }
+    #[test]
+    fn only_an_open_menu_keeps_the_bar_down() {
+        let popup = |topmost, of_front| (Layer::Popup { topmost, of_front }, false);
+        let (app, other, menu) = ((Layer::Other, true), (Layer::Other, false), (Layer::Menu, false));
+        assert_eq!(lowest_menu([popup(false, true), app, other]), Some(0));
+        assert_eq!(lowest_menu([popup(true, false), menu, popup(false, true), app]), Some(2), "a submenu, and what it came from");
+        assert_eq!(lowest_menu([(Layer::Popup { topmost: false, of_front: true }, true), other]), Some(0), "a menu may have the keyboard itself");
+        // Windows puts a new window of a program in the background right above the one in front.
+        assert_eq!(lowest_menu([popup(false, false), app]), None);
+        assert_eq!(lowest_menu([app, popup(false, true), popup(false, false)]), None, "what lies below the program is no menu of it");
+        assert_eq!(lowest_menu([app, menu, popup(true, false)]), Some(2));
+        assert_eq!(lowest_menu([]), None);
     }
     #[test]
     fn input_bounds_tightly_wraps_active_regions() {
