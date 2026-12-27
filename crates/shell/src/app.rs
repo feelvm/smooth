@@ -706,8 +706,10 @@ impl App {
                 }
             }
             Tick::Update => {
-                if self.st.cfg.general.updates && !self.st.update.busy() {
-                    crate::update::look(&self.link);
+                if self.st.cfg.general.updates {
+                    if !self.st.update.busy() {
+                        crate::update::look(&self.link);
+                    }
                     self.after(Tick::Update, LOOK);
                 }
             }
@@ -2107,6 +2109,10 @@ impl App {
             self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;
             crate::update::look(&self.link);
+        }
+        if self.st.cfg.general.updates {
+            // The only start there is when this was switched on after the program had started.
+            self.later(Tick::Update, LOOK);
         }
     }
     fn newest(&mut self, a: Answer) {
