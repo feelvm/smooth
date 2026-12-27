@@ -2,7 +2,7 @@
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, Island};
+use smooth_core::config::{Agents, AppsOn, Config, Island, Part};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -205,6 +205,8 @@ pub enum Act {
     Field(Field),
     Submit(Field),
     Slide(Slide),
+    /// A part of the status island in the settings, to be dragged or moved with the arrow keys.
+    Arrange(Part),
     Result(usize),
     Session(Session),
     Wifi(bool),
@@ -400,6 +402,8 @@ pub struct State {
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
+    /// The part of the status island that is being dragged in the settings, and where its middle is.
+    pub arranging: Option<(Part, f32)>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
     /// Keyboard languages installed for this user, and the one in use.
@@ -489,6 +493,7 @@ impl State {
             toast: None,
             code: None,
             shot: None,
+            arranging: None,
             volume_until: None,
             tray: vec![],
             layouts: vec![],

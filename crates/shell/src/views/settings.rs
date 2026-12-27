@@ -161,6 +161,51 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// The parts of the status island as they stand on the bar, to be put in another order.
+    fn parts(&mut self) {
+        const GAP: f32 = 6.0;
+        let r = self.a.cut_top(112.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let (st, c) = (self.ui.st, self.ui.c);
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let q = r.inset(ROW_PAD, 0.0);
+        self.ui.text(tr("Clock and status"), rect(q.x, q.y + 9.0, q.w, 20.0), 13.5, 400, c.text);
+        self.ui.text(tr("Drag the parts to arrange them"), rect(q.x, q.y + 29.0, q.w, 18.0), 12.0, 400, c.faint);
+        let line = rect(q.x, q.y + 57.0, q.w, 36.0);
+        let sh = self.ui.p.shared();
+        let all: Vec<_> = super::bar::parts(st).into_iter().map(|p| (p, super::bar::part_width(st, sh, p))).collect();
+        let bare = all.iter().map(|p| p.1).sum::<f32>() + GAP * all.len().saturating_sub(1) as f32;
+        // Closer together where there is little room.
+        let pad = ((line.w - bare) / (2.0 * all.len().max(1) as f32)).clamp(4.0, 12.0);
+        let end = line.x + bare + 2.0 * pad * all.len() as f32;
+        let (mut x, mut held) = (line.x, None);
+        let n = all.len();
+        for (i, (p, w)) in all.into_iter().enumerate() {
+            let slot = rect(x, line.y, w + 2.0 * pad, line.h);
+            x = slot.right() + GAP;
+            let s = self.ui.spot(slot, part_name(p), 12.0, Act::Arrange(p));
+            s.tip = Some(part_name(p).into());
+            s.detail = format!("{} / {n}", i + 1);
+            match st.arranging {
+                // The one on the pointer lies over the others, and its place stays open.
+                Some((h, at)) if h == p => {
+                    self.ui.p.fill(slot, 12.0, c.well);
+                    held = Some((p, rect((at - slot.w / 2.0).clamp(line.x, (end - slot.w).max(line.x)), slot.y, slot.w, slot.h)));
+                }
+                _ => {
+                    self.ui.p.fill(slot, 12.0, c.track);
+                    super::bar::draw_part(self.ui, p, slot.inset(pad, 0.0));
+                }
+            }
+        }
+        if let Some((p, r)) = held {
+            self.ui.p.fill(r, 12.0, c.solid);
+            self.ui.p.stroke(r, 12.0, 1.5, c.accent);
+            super::bar::draw_part(self.ui, p, r.inset(pad, 0.0));
+        }
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -192,6 +237,18 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+    }
+}
+
+fn part_name(p: Part) -> &'static str {
+    match p {
+        Part::Weather => tr("Weather"),
+        Part::Language => tr("Keyboard language"),
+        Part::Network => tr("Network"),
+        Part::Volume => tr("Volume"),
+        Part::Battery => tr("Battery"),
+        Part::Date => tr("Date"),
+        Part::Clock => tr("Clock"),
     }
 }
 
@@ -261,6 +318,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
+            l.parts();
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);

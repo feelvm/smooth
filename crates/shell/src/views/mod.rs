@@ -101,6 +101,8 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(Menu::Lang) => VIEW | LANG,
         What::Menu(_) => VIEW,
         What::Desktop | What::Tip(_) => 0,
+        // It shows the parts of the status island as they are now.
+        What::Settings(Page::Bar) => VIEW | EDIT | ICONS | UPDATE | CLOCK | NET | SOUND | POWER | WEATHER | LANG,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }
