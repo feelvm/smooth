@@ -242,6 +242,14 @@ impl Bar {
             }
         }
     }
+    /// Show the desktop with a round button on the bar, or without one with the invisible corner of the screen.
+    pub fn desktop_button(&mut self, on: bool) {
+        if !on {
+            self.order.retain(|i| *i != Island::ShowDesktop);
+        } else if !self.order.contains(&Island::ShowDesktop) {
+            self.order.push(Island::ShowDesktop);
+        }
+    }
 }
 
 impl Bar {
@@ -526,6 +534,23 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_desktop_has_a_button_or_a_corner() {
+        let mut b = Bar::default();
+        let corner = b.order.clone();
+        b.desktop_button(false);
+        assert_eq!(b.order, corner);
+        b.desktop_button(true);
+        assert_eq!(b.order.last(), Some(&Island::ShowDesktop));
+        // Choosing it again leaves it where it was dragged to.
+        b.order.rotate_right(1);
+        let dragged = b.order.clone();
+        b.desktop_button(true);
+        assert_eq!(b.order, dragged);
+        b.desktop_button(false);
+        assert_eq!(b.order, corner);
     }
 
     #[test]

@@ -190,6 +190,11 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
     t.starts_with('#').then(|| smooth_core::color::Color::parse(t)).flatten()
 }
 
+/// Whether there is glass to see. The corner that shows the desktop only takes clicks, as on the taskbar of Windows.
+pub fn glassy(w: &What) -> bool {
+    *w != What::Desktop
+}
+
 /// Corner radius of the glass.
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {

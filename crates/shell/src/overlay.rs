@@ -807,8 +807,8 @@ impl Overlay {
         }
     }
     fn desktop_corner_visible(&self) -> bool {
-        // The configurable island already takes clicks all the way to the corner when placed there.
-        self.side == Side::Here && !self.kept_off && !self.island(Island::ShowDesktop).is_some_and(|r| layout::desktop_in_corner(self.ctx, r))
+        // It is there instead of the round button, not beside it.
+        self.side == Side::Here && !self.kept_off && self.island(Island::ShowDesktop).is_none()
     }
     fn show_desktop_corner(&self) {
         if let Some(s) = &self.desktop {
