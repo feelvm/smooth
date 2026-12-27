@@ -642,9 +642,17 @@ mod tests {
                     }
                 };
                 let [main, custom] = handles[..] else { panic!("fixture did not report both windows") };
-                assert_eq!(smooth_platform::wins::menu(), Some(custom), "a custom popup is a menu; its ordinary app window is not");
+                assert_ne!(smooth_platform::wins::menu(), Some(main), "an ordinary app window is no menu");
                 restack();
-                below(input.0, hwnd(custom));
+                if mode == "topmost" {
+                    below(input.0, hwnd(custom));
+                } else {
+                    // It is not the program in front, so this is no menu but something that may stay there for hours.
+                    assert_ne!(smooth_platform::wins::menu(), Some(custom));
+                }
+                for w in [show.0, input.0] {
+                    assert_ne!(GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0, 0, "a {mode} popup leaves the overlay topmost");
+                }
                 fixture.0.stdin.as_mut().unwrap().write_all(b"hide\n").unwrap();
                 line.clear();
                 output.read_line(&mut line).unwrap();
