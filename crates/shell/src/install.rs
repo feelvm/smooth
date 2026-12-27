@@ -31,15 +31,105 @@ fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
 }
 
+fn escape_xml(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+}
+
+fn current_user() -> Option<String> {
+    let user = std::env::var("USERNAME").ok().filter(|s| !s.is_empty())?;
+    match std::env::var("USERDOMAIN").ok().filter(|s| !s.is_empty()) {
+        Some(domain) => Some(format!("{domain}\\{user}")),
+        None => Some(user),
+    }
+}
+
+/// Immediate per-user logon task with no Explorer `Run` delay and normal priority (Task Scheduler defaults to 7 = below-normal).
+fn task_xml(exe: &Path, user: &str) -> String {
+    let cmd = escape_xml(&format!("\"{}\"", exe.display()));
+    let user = escape_xml(user);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{user}</UserId>
+      <Delay>PT0S</Delay>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{cmd}</Command>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    )
+}
+
+fn task_exists() -> bool {
+    Command::new("schtasks.exe").args(["/Query", "/TN", APP]).creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+fn set_task(on: bool, target: &Path) -> Done {
+    if !on {
+        let _ = Command::new("schtasks.exe").args(["/Delete", "/TN", APP, "/F"]).creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        return Ok(());
+    }
+    let user = current_user().ok_or_else(|| wrong("USERNAME not set"))?;
+    let xml = task_xml(target, &user);
+    let mut bytes = Vec::with_capacity(2 + xml.len() * 2);
+    bytes.extend_from_slice(&[0xFF, 0xFE]);
+    for u in xml.encode_utf16() {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    let tmp = std::env::temp_dir().join(format!("smooth-autostart-{}.xml", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(wrong)?;
+    let res = Command::new("schtasks.exe").args(["/Create", "/TN", APP, "/XML"]).arg(&tmp).arg("/F").creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let _ = std::fs::remove_file(&tmp);
+    match res {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(wrong(format!("schtasks exited with {s}"))),
+        Err(e) => Err(wrong(e)),
+    }
+}
+
 pub fn autostart() -> bool {
+    if task_exists() {
+        return true;
+    }
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
     !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some()
 }
 pub fn set_autostart(on: bool) -> Done {
+    set_autostart_for(on, &exe())
+}
+fn set_autostart_for(on: bool, target: &Path) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        // Prefer an immediate logon scheduled task so Explorer's `Run` startup delay does not hold up the shell.
+        if set_task(true, target).is_ok() {
+            util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+            Ok(())
+        } else {
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", target.display()))
+        }
     } else {
+        let _ = set_task(false, target);
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
     }
@@ -95,8 +185,8 @@ pub fn install() -> Done {
     }
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
-        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+        if autostart() {
+            set_autostart_for(true, &to)?;
         }
         Command::new(&to).spawn().map_err(wrong)?;
     }
@@ -313,5 +403,18 @@ mod tests {
         ] {
             assert_eq!(copy(own), None, "{own}");
         }
+    }
+
+    #[test]
+    fn autostart_task_xml_is_immediate_normal_priority_and_escaped() {
+        let xml = super::task_xml(Path::new(r"C:\Program Files\A & B\smooth.exe"), r"PC\Jane&Bob");
+        assert!(xml.contains("<Delay>PT0S</Delay>"));
+        assert!(xml.contains("<Priority>4</Priority>"));
+        assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
+        assert!(xml.contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"));
+        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert!(xml.contains("<RunLevel>LeastPrivilege</RunLevel>"));
+        assert!(xml.contains("<Command>&quot;C:\\Program Files\\A &amp; B\\smooth.exe&quot;</Command>"));
+        assert!(xml.contains("<UserId>PC\\Jane&amp;Bob</UserId>"));
     }
 }
