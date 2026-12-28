@@ -18,6 +18,12 @@ pub fn desktop_in_corner(ctx: Ctx, r: Rect) -> bool {
     r.right() > ctx.w - MARGIN - 1.0
 }
 
+/// Are there apps the bar of a screen has no room for?
+pub fn more_apps(st: &State, sh: &Shared, mut ctx: Ctx) -> bool {
+    islands(st, sh, &mut ctx, None);
+    st.tasks_on(ctx.monitor).len() > ctx.apps
+}
+
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
@@ -245,6 +251,17 @@ mod tests {
             let (first, last) = (v[0].1, v[v.len() - 1].1);
             assert!(first.x >= MARGIN && (first.x - (w - last.right())).abs() <= 1.0, "{first:?} {last:?} on {w}");
         }
+    }
+    #[test]
+    fn knows_when_there_are_more_apps() {
+        let sh = shared();
+        let (ctx, mut st) = screen(1366.0, 768.0);
+        let task = |n: usize| smooth_core::tasks::Task { id: n.to_string(), windows: vec![n as isize], pinned: false };
+        st.tasks = (1..40).map(task).collect();
+        assert!(more_apps(&st, &sh, ctx));
+        // Their windows were closed while the panel with the rest was open.
+        st.tasks.truncate(4);
+        assert!(!more_apps(&st, &sh, ctx));
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {
