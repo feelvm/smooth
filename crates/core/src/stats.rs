@@ -1,5 +1,5 @@
 //! Attribute helper processes to their app before ranking resource usage.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
@@ -41,11 +41,8 @@ fn launcher(exe: &str) -> bool {
 
 fn owner<'a>(sample: &'a Sample, all: &HashMap<u32, &'a Sample>) -> &'a Sample {
     let mut current = sample;
-    let mut visited = HashSet::new();
-    loop {
-        if !visited.insert(current.pid) {
-            return sample;
-        }
+    // Whoever takes more steps than there are processes goes in circles.
+    for _ in all {
         // A separate app window is a boundary, even when a launcher such as Steam started it.
         if current.window || launcher(&current.process.exe) {
             return current;
@@ -57,6 +54,7 @@ fn owner<'a>(sample: &'a Sample, all: &HashMap<u32, &'a Sample>) -> &'a Sample {
         }
         current = parent;
     }
+    sample
 }
 
 /// Count each process once, under its parent app, then combine instances of the same app.
