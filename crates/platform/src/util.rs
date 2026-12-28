@@ -6,6 +6,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
+use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetSystemWindowsDirectoryW};
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::Time::*;
 use windows::Win32::UI::HiDpi::*;
@@ -261,9 +262,27 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
 pub fn edit(path: &str) -> bool {
     unsafe { ShellExecuteW(None, w!("edit"), &HSTRING::from(path), None, None, SW_SHOWNORMAL).0 as isize > 32 }
 }
+/// The full path of a program that comes with Windows. By its name alone Windows would look next to our own file first,
+/// and that may still be in the folder for downloads.
+pub fn system(name: &str) -> String {
+    let mut b = [0u16; 260];
+    unsafe { GetSystemDirectoryW(Some(&mut b)) };
+    format!("{}\\{name}", text(&b))
+}
+/// Explorer is the one that lies elsewhere.
+pub fn explorer() -> String {
+    let mut b = [0u16; 260];
+    unsafe { GetSystemWindowsDirectoryW(Some(&mut b)) };
+    format!("{}\\explorer.exe", text(&b))
+}
+/// The full path of a program the user has installed, if it is in one of the folders for that.
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).filter(|d| d.is_absolute()).map(|d| d.join(name)).find(|p| p.is_file())
+}
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
-    run("explorer.exe", &format!("/select,\"{path}\""), false);
+    run(&explorer(), &format!("/select,\"{path}\""), false);
 }
 
 /// Bring a window to the front and give it the keyboard.
@@ -396,6 +415,14 @@ mod tests {
     fn knows_the_language_of_windows() {
         let name = super::ui_language();
         assert!(name.len() >= 2 && name.is_ascii(), "{name}");
+    }
+    #[test]
+    fn programs_of_windows_are_where_they_should_be() {
+        for f in ["cmd.exe", "taskmgr.exe", "DisplaySwitch.exe", r"WindowsPowerShell\v1.0\powershell.exe"].map(super::system).into_iter().chain([super::explorer()]) {
+            assert!(std::path::Path::new(&f).is_absolute() && std::path::Path::new(&f).is_file(), "{f}");
+        }
+        assert_eq!(super::on_path("cmd.exe").and_then(|p| p.file_name().map(|n| n.to_os_string())), Some("cmd.exe".into()));
+        assert_eq!(super::on_path("no-such-program.exe"), None);
     }
     #[test]
     fn sums() {
