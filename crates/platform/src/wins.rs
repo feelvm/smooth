@@ -74,6 +74,10 @@ fn overlay_style(ex: WINDOW_EX_STYLE) -> bool {
     click_through(ex) || ex.contains(WS_EX_NOACTIVATE)
 }
 
+/// A window that is there to stay, and not a menu or the like?
+pub fn stays(h: isize) -> bool {
+    on_taskbar(hwnd(h))
+}
 /// Would the taskbar show it?
 fn on_taskbar(h: HWND) -> bool {
     unsafe {

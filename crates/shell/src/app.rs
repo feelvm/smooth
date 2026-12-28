@@ -1969,6 +1969,7 @@ impl App {
             win::focus(input);
         }
         self.tray_menu = Some(TrayMenu { window, pid, input, focus: MenuFocus::Waiting });
+        self.make_way(0);
         // On the bar nothing waits to be closed, so a slow program may take its time.
         self.later(Tick::TrayMenu, if panel { 500 } else { 3000 });
     }
@@ -1986,6 +1987,15 @@ impl App {
     fn clear_tray_menu(&mut self) {
         self.tray_menu = None;
         self.cancel(Tick::TrayMenu);
+        self.make_way(0);
+    }
+    /// What a tray icon opens may lie where the bar is, and not all of it stays on top by itself. The bar goes below it, but
+    /// not below a window that is there to stay.
+    fn make_way(&mut self, front: isize) {
+        let menu = self.tray_menu.as_ref().filter(|m| m.focus == MenuFocus::App && !wins::stays(front));
+        for s in &mut self.screens {
+            s.make_way(if menu.is_some_and(|m| m.input == s.input) { front } else { 0 });
+        }
     }
 
     fn tray_foreground(&mut self, settled: bool) {
@@ -2003,6 +2013,7 @@ impl App {
             tray_menu::Action::TrackOwner => {
                 menu.focus = MenuFocus::App;
                 self.cancel(Tick::TrayMenu);
+                self.make_way(front);
             }
             tray_menu::Action::WaitForExit => self.later(Tick::TrayMenu, 120),
             tray_menu::Action::Clear => self.clear_tray_menu(),
