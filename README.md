@@ -23,7 +23,7 @@ while a window reaches it: touch the edge of the screen and it comes out from un
 sides.
 
 With more than one keyboard language installed, the bar shows the current one next to the network and the volume. Click it to
-choose another.
+choose another. Settings → Bar can also show it always, or never.
 
 Hover over a player on the bar to play, pause or skip tracks from its window preview. Smooth shows the controls the
 player offers to Windows when it can match the app to a single media session. Turn off *Settings → Home panel → Music*

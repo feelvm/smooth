@@ -556,3 +556,4 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Automatic: with more than one to switch between = Automático: quando há mais de um

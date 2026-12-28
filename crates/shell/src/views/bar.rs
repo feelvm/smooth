@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
+use smooth_core::config::{Ai, Count, Detail, DiskShows, Island, KeyboardOn};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
@@ -318,7 +318,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(7.0);
                 }
                 let mut lang = None;
-                if st.cfg.bar.language && st.layouts.len() > 1 {
+                let shows = match st.cfg.bar.keyboard {
+                    KeyboardOn::Several => st.layouts.len() > 1,
+                    KeyboardOn::Always => true,
+                    KeyboardOn::Never => false,
+                };
+                if shows {
                     if let Some(l) = st.layouts.iter().find(|l| l.hkl == st.layout) {
                         let from = f.x;
                         f.icon(g::KEYBOARD, 14.0, c.dim);

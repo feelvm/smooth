@@ -555,3 +555,4 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+Automatic: with more than one to switch between = 自动：有多种语言时显示

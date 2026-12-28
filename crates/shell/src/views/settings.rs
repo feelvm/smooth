@@ -266,9 +266,11 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            if st.layouts.len() > 1 {
-                l.toggle(tr("Keyboard language"), "", cfg.bar.language, |c| c.bar.language ^= true);
-            }
+            l.pick(
+                tr("Keyboard language"),
+                tr("Automatic: with more than one to switch between"),
+                picks!(cfg.bar.keyboard, bar.keyboard; tr("Automatic") => KeyboardOn::Several, tr("Always") => KeyboardOn::Always, tr("Never") => KeyboardOn::Never),
+            );
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }

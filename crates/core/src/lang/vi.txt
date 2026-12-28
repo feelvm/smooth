@@ -556,3 +556,4 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+Automatic: with more than one to switch between = Tự động: khi có nhiều hơn một

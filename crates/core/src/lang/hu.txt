@@ -553,3 +553,4 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Automatic: with more than one to switch between = Automatikus: ha több is van
