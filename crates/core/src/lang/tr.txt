@@ -2,6 +2,7 @@
 @plural = one
 @decimal = ,
 @percent = %{}
+@half_days = ÖÖ {}|ÖS {}
 @long_date = {day} {month} {weekday}
 @months = Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
 @months_nominative = Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
