@@ -81,13 +81,20 @@ fn task_xml(exe: &Path, user: &str) -> String {
     )
 }
 
-fn task_exists() -> bool {
-    Command::new("schtasks.exe").args(["/Query", "/TN", APP]).creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+fn schtasks() -> Command {
+    let mut c = Command::new(util::system("schtasks.exe"));
+    c.creation_flags(CREATE_NO_WINDOW.0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c
+}
+/// Is there a task, and has nobody switched it off in the Task Scheduler?
+fn task_on() -> bool {
+    let out = schtasks().args(["/Query", "/TN", APP, "/XML"]).stdout(Stdio::piped()).output();
+    out.is_ok_and(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).contains("<Enabled>false</Enabled>"))
 }
 
 fn set_task(on: bool, target: &Path) -> Done {
     if !on {
-        let _ = Command::new("schtasks.exe").args(["/Delete", "/TN", APP, "/F"]).creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = schtasks().args(["/Delete", "/TN", APP, "/F"]).status();
         return Ok(());
     }
     let user = current_user().ok_or_else(|| wrong("USERNAME not set"))?;
@@ -99,7 +106,7 @@ fn set_task(on: bool, target: &Path) -> Done {
     }
     let tmp = std::env::temp_dir().join(format!("smooth-autostart-{}.xml", std::process::id()));
     std::fs::write(&tmp, bytes).map_err(wrong)?;
-    let res = Command::new("schtasks.exe").args(["/Create", "/TN", APP, "/XML"]).arg(&tmp).arg("/F").creation_flags(CREATE_NO_WINDOW.0).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let res = schtasks().args(["/Create", "/TN", APP, "/XML"]).arg(&tmp).arg("/F").status();
     let _ = std::fs::remove_file(&tmp);
     match res {
         Ok(s) if s.success() => Ok(()),
@@ -108,8 +115,9 @@ fn set_task(on: bool, target: &Path) -> Done {
     }
 }
 
+/// Takes a moment, so not while starting.
 pub fn autostart() -> bool {
-    if task_exists() {
+    if task_on() {
         return true;
     }
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
