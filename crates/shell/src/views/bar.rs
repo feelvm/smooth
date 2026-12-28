@@ -387,7 +387,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     Opens::Weather => (tr("Weather"), st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)), Act::Toggle(What::Weather)),
                     Opens::Quick => {
                         let net = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
-                        (tr("Quick settings"), format!("{net}, {}", percent(st.sound.volume)), Act::Toggle(What::Quick(Quick::Main)))
+                        (tr("Quick settings"), format!("{net}, {}", percent(if st.sound.muted { 0.0 } else { st.sound.volume })), Act::Toggle(What::Quick(Quick::Main)))
                     }
                     Opens::Home => (tr("Home"), smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now)), Act::Toggle(What::Home)),
                 };
