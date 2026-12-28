@@ -88,6 +88,15 @@ pub fn read(owner: isize) -> Option<Clip> {
     read_changed(owner, &mut 0)
 }
 
+/// Only the text, for a field of ours. Whoever pastes it means it, so what a password manager has put there counts as well,
+/// and a picture next to it is not even looked at.
+pub fn read_text(owner: isize) -> Option<String> {
+    unsafe {
+        let _open = Open::new(owner)?;
+        text_in(HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0))
+    }
+}
+
 /// Several notifications may refer to the same clipboard contents. Check while
 /// open, before copying or decoding a potentially large bitmap. Zero is unknown.
 pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
