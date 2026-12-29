@@ -371,20 +371,53 @@ pub fn visible(h: isize, on: bool) {
     }
 }
 pub fn raise(h: isize) {
-    unsafe {
-        // A XAML menu need not be topmost. Insert behind it rather than raising it or its app;
-        // when the last menu closes we return to the topmost group.
-        let after = smooth_platform::wins::menu().map(hwnd).unwrap_or(HWND_TOPMOST);
-        let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    // A XAML flyout need not be topmost. Stay behind it until the last menu closes.
+    match smooth_platform::wins::menu() {
+        Some(menu) => behind(h, menu),
+        None => {
+            let _ = stack(h, HWND_TOPMOST);
+        }
+    }
+}
+fn stack(h: isize, after: HWND) -> Result<()> {
+    unsafe { SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) }
+}
+fn topmost(h: isize) -> bool {
+    unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+/// Right behind a window of another program. Windows refuses that if the program runs as administrator and we do not.
+fn behind(h: isize, other: isize) {
+    if stack(h, hwnd(other)).is_ok() {
+        return;
+    }
+    if topmost(other) {
+        // Below everything that stays on top, and above all the rest.
+        let _ = stack(h, HWND_NOTOPMOST);
+    } else {
+        sink(h, other);
+    }
+}
+/// Under this one all the same: behind the nearest window below it that lets us, as long as nothing that can be seen would
+/// then cover the bar.
+fn sink(h: isize, other: isize) {
+    let mut at = hwnd(other);
+    loop {
+        at = match unsafe { GetWindow(at, GW_HWNDNEXT) } {
+            // Either there is nothing left, or we are under it already.
+            Ok(next) if id(next) != h => next,
+            _ => return,
+        };
+        if smooth_platform::wins::in_sight(at) || stack(h, at).is_ok() {
+            return;
+        }
     }
 }
 /// Right below a window of another program, which then has nothing of ours in front of it. If that one stays on top by itself,
 /// not being on top is enough. Some do so for a moment only, and to follow them there would be to end up in front again.
 pub fn below(h: isize, other: isize) {
-    let to = |after| unsafe { SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
-    let _ = to(HWND_NOTOPMOST);
-    if unsafe { GetWindowLongW(hwnd(other), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0 {
-        let _ = to(hwnd(other));
+    let _ = stack(h, HWND_NOTOPMOST);
+    if !topmost(other) {
+        behind(h, other);
     }
 }
 pub fn destroy(h: isize) {
@@ -635,7 +668,8 @@ mod tests {
         }
         unsafe {
             let hi = GetModuleHandleW(None)?;
-            let classes = [w!("SmoothMenuLayerTest"), w!("Xaml_WindowedPopupClass"), w!("Microsoft.UI.Content.PopupWindowSiteBridge")];
+            let classes =
+                [w!("SmoothMenuLayerTest"), w!("Xaml_WindowedPopupClass"), w!("Microsoft.UI.Content.PopupWindowSiteBridge"), w!("WindowsForms10.Window.20808.app.test"), w!("Chrome_WidgetWin_1")];
             for name in classes {
                 assert_ne!(RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(test_proc), hInstance: hi.into(), lpszClassName: name, ..Default::default() }), 0);
             }
@@ -648,11 +682,23 @@ mod tests {
             if std::env::var_os("SMOOTH_MENU_FIXTURE").is_some() {
                 let topmost = if std::env::var("SMOOTH_MENU_FIXTURE").as_deref() == Ok("normal") { WINDOW_EX_STYLE::default() } else { WS_EX_TOPMOST };
                 let main = Window(CreateWindowExW(WS_EX_APPWINDOW | WS_EX_NOACTIVATE, classes[0], w!(""), WS_OVERLAPPEDWINDOW, -32000, -32000, 100, 100, None, None, Some(hi.into()), None)?);
+                let forms = std::env::var("SMOOTH_MENU_FIXTURE").as_deref() == Ok("forms");
+                let chromium = std::env::var("SMOOTH_MENU_FIXTURE").as_deref() == Ok("chromium");
                 let popup = Window(CreateWindowExW(
-                    WS_EX_TOOLWINDOW | topmost | WS_EX_WINDOWEDGE | WS_EX_NOACTIVATE,
-                    classes[0],
+                    match (forms, chromium) {
+                        (true, _) => WS_EX_TOPMOST | WS_EX_CONTROLPARENT,
+                        (_, true) => WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                        _ => WS_EX_TOOLWINDOW | topmost | WS_EX_WINDOWEDGE | WS_EX_NOACTIVATE,
+                    },
+                    classes[if forms {
+                        3
+                    } else if chromium {
+                        4
+                    } else {
+                        0
+                    }],
                     w!(""),
-                    WS_CAPTION | WS_CLIPSIBLINGS,
+                    if forms || chromium { WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN } else { WS_CAPTION | WS_CLIPSIBLINGS },
                     -32000,
                     -32000,
                     50,
@@ -677,6 +723,8 @@ mod tests {
             let menu = make(classes[1], WINDOW_EX_STYLE::default())?;
             let submenu = make(classes[2], WS_EX_TOPMOST)?;
             let front = GetForegroundWindow();
+            // One that happens to be open on this desktop. We have to stay below that too, on top or not.
+            let real = smooth_platform::wins::menu();
             let below = |h: HWND, above: HWND| {
                 let mut next = GetWindow(h, GW_HWNDPREV).ok();
                 while let Some(h) = next {
@@ -693,6 +741,9 @@ mod tests {
                 // Other processes may insert their own overlays between ours.
                 below(show.0, input.0);
                 assert_eq!(GetForegroundWindow(), front, "restacking never takes focus");
+                if let Some(real) = real.filter(|h| IsWindowVisible(hwnd(*h)).as_bool()) {
+                    below(input.0, hwnd(real));
+                }
             };
             visible(id(show.0), true);
             visible(id(input.0), true);
@@ -718,7 +769,7 @@ mod tests {
             let _ = ShowWindow(menu.0, SW_HIDE);
             restack();
             for w in [show.0, input.0] {
-                assert_ne!(GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0, 0, "closing the last menu restores the overlay");
+                assert!(real.is_some() || topmost(id(w)), "closing the last menu restores the overlay");
             }
             // A topmost menu on its own must also win, without changing its own styles.
             let _ = ShowWindow(submenu.0, SW_SHOWNOACTIVATE);
@@ -736,7 +787,7 @@ mod tests {
                     let _ = self.0.wait();
                 }
             }
-            for mode in ["topmost", "normal"] {
+            for mode in ["topmost", "normal", "forms", "chromium"] {
                 let mut fixture = Fixture(
                     Command::new(std::env::current_exe().unwrap())
                         .args(["--exact", "win::tests::menus_stay_above_drawing_and_input_windows", "--nocapture"])
@@ -758,14 +809,14 @@ mod tests {
                 let [main, custom] = handles[..] else { panic!("fixture did not report both windows") };
                 assert_ne!(smooth_platform::wins::menu(), Some(main), "an ordinary app window is no menu");
                 restack();
-                if mode == "topmost" {
+                if mode != "normal" {
                     below(input.0, hwnd(custom));
                 } else {
                     // It is not the program in front, so this is no menu but something that may stay there for hours.
                     assert_ne!(smooth_platform::wins::menu(), Some(custom));
                 }
                 for w in [show.0, input.0] {
-                    assert_ne!(GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0, 0, "a {mode} popup leaves the overlay topmost");
+                    assert!(real.is_some() || topmost(id(w)), "a {mode} popup leaves the overlay topmost");
                 }
                 fixture.0.stdin.as_mut().unwrap().write_all(b"hide\n").unwrap();
                 line.clear();
@@ -774,7 +825,7 @@ mod tests {
                 assert_ne!(smooth_platform::wins::menu(), Some(main), "the main app never keeps the bar below it");
                 restack();
                 for w in [show.0, input.0] {
-                    assert_ne!(GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0, 0);
+                    assert!(real.is_some() || topmost(id(w)));
                 }
                 drop(fixture.0.stdin.take());
                 assert!(fixture.0.wait().unwrap().success());

@@ -211,7 +211,11 @@ fn menu_window(h: HWND, class: &str) -> bool {
         let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
         let style = WINDOW_STYLE(GetWindowLongW(h, GWL_STYLE) as u32);
         let controls = WS_CHILD | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-        if !ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_APPWINDOW) || click_through(ex) || style.0 & controls.0 != 0 {
+        // Windows Forms uses a topmost popup without WS_EX_TOOLWINDOW for ContextMenuStrip.
+        let forms = class.starts_with("WindowsForms10.Window.") && style.contains(WS_POPUP) && ex.contains(WS_EX_TOPMOST | WS_EX_CONTROLPARENT);
+        // Neither do the menus of Electron and other programs built on Chromium. They never take the keyboard.
+        let chromium = class.starts_with("Chrome_WidgetWin_") && style.contains(WS_POPUP) && ex.contains(WS_EX_TOPMOST | WS_EX_NOACTIVATE);
+        if !(ex.contains(WS_EX_TOOLWINDOW) || forms || chromium) || ex.contains(WS_EX_APPWINDOW) || click_through(ex) || style.0 & controls.0 != 0 {
             return false;
         }
         let mut r = RECT::default();
@@ -248,6 +252,12 @@ pub fn menu() -> Option<isize> {
         }
     };
     lowest_menu(all.iter().map(|h| (layer(*h), *h == front))).map(|i| id(all[i]))
+}
+/// Is this a window of another program that covers something?
+pub fn in_sight(h: HWND) -> bool {
+    let shown = unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && pid(h) != GetCurrentProcessId() };
+    let mut r = RECT::default();
+    shown && !cloaked(h) && unsafe { GetWindowRect(h, &mut r) }.is_ok() && r.right - r.left > 1 && r.bottom - r.top > 1
 }
 /// The window itself, or the main one if it is a dialog of it.
 pub fn root_owner(h: isize) -> isize {
